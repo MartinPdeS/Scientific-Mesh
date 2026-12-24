@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "Scientific-Mesh"
+version = "0.1.0"
+description = "Exchange and audit conforming tetrahedral meshes in SI units"
+readme = "README.rst"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Martin Poinsinet de Sivry-Houle"}]
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+testing = ["pytest-cov>=6", "pytest>=8"]
+documentation = ["MartinPdeS-docs>=0.11.0,<0.12"]
+
+[project.urls]
+Documentation = "https://martinpdes.github.io/Scientific-Mesh/docs/latest/"
+Repository = "https://github.com/MartinPdeS/Scientific-Mesh"
+Issues = "https://github.com/MartinPdeS/Scientific-Mesh/issues"
+
+[tool.setuptools]
+packages = ["scientific_mesh"]
+
+[dependency-groups]
+readme = ["martinpdes-maintenance==0.2.9"]
+dev = ["martinpdes-maintenance[lint,packaging]==0.2.9"]
+
+[tool.mps-maintenance]
+version-file = "scientific_mesh/_version.py"
+version-method = "literal"
+conda-recipe = "conda.recipe/meta.yaml"
+citation = "CITATION.cff"
+zenodo = ".zenodo.json"
+changelog = "CHANGELOG.md"
+repository = "MartinPdeS/Scientific-Mesh"

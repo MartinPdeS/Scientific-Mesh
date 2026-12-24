@@ -1,0 +1,22 @@
+name: Deploy coverage
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.fork == false && github.actor != 'dependabot[bot]')
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: MartinPdeS/MPSActions/.github/workflows/publish_coverage.yml@v2
+    with:
+      python-version: "3.13"
+      coverage-package: scientific_mesh
+    secrets:
+      _GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

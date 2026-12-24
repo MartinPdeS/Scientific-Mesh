@@ -1,0 +1,7 @@
+include CHANGELOG.md CONTRIBUTING.md Makefile readme.yml
+recursive-include conda.recipe *.yaml
+recursive-include tools *.py
+recursive-include docs *.rst *.py *.svg *.png
+recursive-include tests *.py
+include ruff.toml AGENTS.md
+include CITATION.cff .zenodo.json pytest.ini .coveragerc

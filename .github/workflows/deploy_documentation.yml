@@ -1,0 +1,17 @@
+name: Documentation
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    uses: MartinPdeS/MPSActions/.github/workflows/build_documentation.yml@v2
+    with:
+      python-version: "3.13"
+      package-name: Scientific-Mesh
+      fail-on-sphinx-warning: true

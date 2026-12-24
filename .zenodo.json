@@ -1,0 +1,18 @@
+{
+  "title": "Scientific Mesh",
+  "description": "Exchange and audit conforming tetrahedral meshes in SI units.",
+  "creators": [
+    {
+      "name": "Poinsinet de Sivry-Houle, Martin"
+    }
+  ],
+  "license": "mit",
+  "upload_type": "software",
+  "access_right": "open",
+  "version": "0.1.0",
+  "keywords": [
+    "computational geometry",
+    "finite elements"
+  ],
+  "publication_date": "2026-12-24"
+}

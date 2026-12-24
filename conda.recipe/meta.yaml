@@ -1,0 +1,32 @@
+package:
+  name: scientific-mesh
+  version: "0.1.0"
+
+source:
+  path: ..
+
+build:
+  number: 0
+  noarch: python
+  script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation
+
+requirements:
+  host:
+    - python >=3.12
+    - pip
+    - setuptools >=77
+  run:
+    - python >=3.12
+    - numpy >=1.26
+
+test:
+  imports:
+    - scientific_mesh
+  commands:
+    - python -c "import scientific_mesh; assert scientific_mesh.TetrahedralMesh"
+
+about:
+  home: https://github.com/MartinPdeS/Scientific-Mesh
+  license: MIT
+  license_file: LICENSE
+  summary: Exchange and audit conforming tetrahedral meshes in SI units

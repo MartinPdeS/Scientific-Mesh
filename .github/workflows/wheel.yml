@@ -1,0 +1,21 @@
+name: Wheel
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python -m build && python -m twine check --strict dist/*
+      - run: python -m pip install dist/*.whl
+      - run: cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/tools/check_wheel.py"

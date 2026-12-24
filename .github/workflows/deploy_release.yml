@@ -1,0 +1,44 @@
+name: Publish release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    uses: ./.github/workflows/quality.yml
+  wheel:
+    uses: ./.github/workflows/wheel.yml
+  tests:
+    needs: wheel
+    uses: ./.github/workflows/tests.yml
+  release:
+    needs: [quality, wheel, tests]
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: MartinPdeS/MPSActions/.github/workflows/publish_release.yml@v2
+    with:
+      release_validation_command: >-
+        python -m pip install "martinpdes-maintenance==0.2.9" &&
+        python -m martinpdes_maintenance.cli check --version "${GITHUB_REF_NAME#v}"
+      documentation: true
+      documentation_package_name: Scientific-Mesh
+      documentation_python_version: "3.13"
+      documentation_retain_versions: 5
+      pypi_package_type: pure
+      pypi_python_version: "3.13"
+      pypi_test_import: scientific_mesh
+      conda_python_versions: '["3.13"]'
+      conda_os_list: '["ubuntu-latest"]'
+      conda_package_name: scientific-mesh
+      conda_recipe_path: conda.recipe
+      conda_test_import: scientific_mesh
+      conda_channels: martinpdes,conda-forge
+    secrets:
+      PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+      ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_API_TOKEN }}

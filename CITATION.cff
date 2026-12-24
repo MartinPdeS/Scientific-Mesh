@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "Please cite the version of Scientific-Mesh used for your calculations."
+title: "Scientific-Mesh"
+type: software
+version: "0.1.0"
+authors:
+  - family-names: "Poinsinet de Sivry-Houle"
+    given-names: "Martin"
+repository-code: "https://github.com/MartinPdeS/Scientific-Mesh"
+license: MIT
+keywords:
+  - computational geometry
+  - finite elements
