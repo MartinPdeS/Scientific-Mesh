@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Scientific Mesh &#8212; Scientific Mesh 0.2.0 documentation</title>
+    <title>Scientific Mesh &#8212; Scientific Mesh 0.3.0 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=95e61db4"></script>
+    <script src="_static/documentation_options.js?v=f129cdf0"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="_static/design-tabs.js?v=fcb327ea"></script>
@@ -48,7 +48,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://raw.githubusercontent.com/MartinPdeS/Scientific-Mesh/documentation_page/version_switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.3.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -59,7 +59,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.0" />
+  <meta name="docsearch:version" content="0.3.0" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -424,16 +424,71 @@
   
   <section id="scientific-mesh">
 <h1>Scientific Mesh<a class="headerlink" href="#scientific-mesh" title="Link to this heading">#</a></h1>
-<p>Exchange and audit conforming tetrahedral meshes in SI units.</p>
-<p>Pass SI coordinates and zero-based connectivity. Quadratic cells use edge order 01, 12, 20, 03, 13, 23. Quality and volume use corner geometry only. The audit cannot certify curved elements or detect arbitrary self-intersections.</p>
+<p>Generate, refine and audit linear tetrahedra in C++20 with NumPy. Exchange linear or quadratic meshes in metres.</p>
+<p>Mesh a sphere of radius 1 µm from a signed field. Compare its volume
+with the analytical result and halve the spacing to assess convergence.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">scientific_mesh</span><span class="w"> </span><span class="kn">import</span> <span class="n">TetrahedralMesh</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scientific_mesh</span><span class="w"> </span><span class="kn">import</span> <span class="n">LevelSet</span><span class="p">,</span> <span class="n">generate</span>
 
-<span class="n">points</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="mi">1</span><span class="p">,</span><span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mi">1</span><span class="p">]])</span> <span class="o">*</span> <span class="mf">1e-6</span>
-<span class="n">mesh</span> <span class="o">=</span> <span class="n">TetrahedralMesh</span><span class="p">(</span><span class="n">points</span><span class="o">=</span><span class="n">points</span><span class="p">,</span> <span class="n">cells</span><span class="o">=</span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span><span class="mi">1</span><span class="p">,</span><span class="mi">2</span><span class="p">,</span><span class="mi">3</span><span class="p">]])</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">audit</span><span class="p">())</span>
+<span class="n">radius</span> <span class="o">=</span> <span class="mf">1e-6</span>
+<span class="n">bead</span> <span class="o">=</span> <span class="n">LevelSet</span><span class="p">(</span><span class="n">bounds</span><span class="o">=</span><span class="p">((</span><span class="o">-</span><span class="n">radius</span><span class="p">,)</span> <span class="o">*</span> <span class="mi">3</span><span class="p">,</span> <span class="p">(</span><span class="n">radius</span><span class="p">,)</span> <span class="o">*</span> <span class="mi">3</span><span class="p">),</span>
+                <span class="n">function</span><span class="o">=</span><span class="k">lambda</span> <span class="n">p</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">-</span> <span class="n">radius</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">intervals</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">24</span><span class="p">):</span>
+    <span class="n">mesh</span> <span class="o">=</span> <span class="n">generate</span><span class="p">(</span><span class="n">regions</span><span class="o">=</span><span class="p">{</span><span class="s2">"bead"</span><span class="p">:</span> <span class="n">bead</span><span class="p">},</span> <span class="n">spacing</span><span class="o">=</span><span class="mi">2</span> <span class="o">*</span> <span class="n">radius</span> <span class="o">/</span> <span class="n">intervals</span><span class="p">)</span>
+    <span class="n">volume</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">audit</span><span class="p">()[</span><span class="s2">"volume_m3"</span><span class="p">]</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">intervals</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">volume</span> <span class="o">/</span> <span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">radius</span><span class="o">**</span><span class="mi">3</span> <span class="o">/</span> <span class="mi">3</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))</span>
 </pre></div>
 </div>
+<p>For a point cloud, <code class="docutils literal notranslate"><span class="pre">delaunay(points=xyz)</span></code> fills the convex hull.
+It scans all cells per insertion and suits small clouds. Holes, material
+boundaries and prescribed facets require a different representation.
+Use <code class="docutils literal notranslate"><span class="pre">generate</span></code> with named solids for material interfaces.</p>
+<section id="resolving-a-200-nm-electrode-clearance">
+<h2>Resolving a 200 nm electrode clearance<a class="headerlink" href="#resolving-a-200-nm-electrode-clearance" title="Link to this heading">#</a></h2>
+<p>Install the native Scientific-CAD package alongside Scientific-Mesh.
+Both libraries use SI coordinates. Later solids replace earlier materials.
+The oxide should occupy 1.65 µm³ and each electrode 0.175 µm³.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">"""Fit two electrodes separated by 200 nm, using the native Scientific-CAD package."""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scientific_cad</span><span class="w"> </span><span class="kn">import</span> <span class="n">box</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scientific_mesh</span><span class="w"> </span><span class="kn">import</span> <span class="n">generate</span>
+
+<span class="n">micrometre</span> <span class="o">=</span> <span class="mf">1e-6</span>
+<span class="n">oxide</span> <span class="o">=</span> <span class="n">box</span><span class="p">(</span><span class="n">origin</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mf">2e-6</span><span class="p">,</span> <span class="mf">1e-6</span><span class="p">,</span> <span class="mf">1e-6</span><span class="p">))</span>
+<span class="n">bias</span> <span class="o">=</span> <span class="n">box</span><span class="p">(</span><span class="n">origin</span><span class="o">=</span><span class="p">(</span><span class="mf">0.2e-6</span><span class="p">,</span> <span class="mf">0.25e-6</span><span class="p">,</span> <span class="mf">0.25e-6</span><span class="p">),</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mf">0.7e-6</span><span class="p">,</span> <span class="mf">0.5e-6</span><span class="p">,</span> <span class="mf">0.5e-6</span><span class="p">))</span>
+<span class="n">ground</span> <span class="o">=</span> <span class="n">bias</span><span class="o">.</span><span class="n">translated</span><span class="p">(</span><span class="n">offset</span><span class="o">=</span><span class="p">(</span><span class="mf">0.9e-6</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+<span class="n">mesh</span> <span class="o">=</span> <span class="n">generate</span><span class="p">(</span><span class="n">regions</span><span class="o">=</span><span class="p">{</span><span class="s2">"oxide"</span><span class="p">:</span> <span class="n">oxide</span><span class="p">,</span> <span class="s2">"bias"</span><span class="p">:</span> <span class="n">bias</span><span class="p">,</span> <span class="s2">"ground"</span><span class="p">:</span> <span class="n">ground</span><span class="p">},</span> <span class="n">spacing</span><span class="o">=</span><span class="mf">0.25e-6</span><span class="p">,</span> <span class="n">gap_intervals</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">vertices</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">points</span><span class="p">[</span><span class="n">mesh</span><span class="o">.</span><span class="n">cells</span><span class="p">]</span> <span class="o">/</span> <span class="n">micrometre</span>
+<span class="n">volumes</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="n">vertices</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:]</span> <span class="o">-</span> <span class="n">vertices</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">1</span><span class="p">])</span> <span class="o">/</span> <span class="mi">6</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">volume</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">names</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">labels</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="n">volumes</span><span class="p">)):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">volume</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2"> µm³"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">topology</span><span class="p">())</span>
+</pre></div>
+</div>
+<p>Pass the resulting mesh to <code class="docutils literal notranslate"><span class="pre">OptiFEM.from_tetrahedra(mesh=mesh,</span> <span class="pre">check_topology=True)</span></code>
+when using OptiFEM. No Gmsh session is needed.</p>
+<p>Axis-aligned box faces are inserted as grid planes. The gap setting
+subdivides separations between bounding boxes that overlap transversely.
+These planes span the domain, so a small gap can increase the total cost.
+Set <code class="docutils literal notranslate"><span class="pre">max_cells</span></code> to limit intermediate cells, including empty space.
+A three-component spacing sets separate axis limits. Extra planes can
+resolve a boundary layer, for example <code class="docutils literal notranslate"><span class="pre">planes=((),</span> <span class="pre">(),</span> <span class="pre">(5e-9,</span> <span class="pre">15e-9))</span></code>.
+Use <code class="docutils literal notranslate"><span class="pre">workers</span></code> for parallel grid slabs. Optional <code class="docutils literal notranslate"><span class="pre">optimize</span></code> passes smooth
+interior vertices while holding exterior and material interfaces fixed.
+Other planes may move. Set <code class="docutils literal notranslate"><span class="pre">minimum_quality</span></code> to reject a low mean ratio.</p>
+<p>Curved boundaries use linear interpolation at shared edge crossings.
+The sphere example gives about 5.68%, 1.40% and 0.35% relative volume
+error. Thin features without sign changes can disappear. Refine and
+check material volumes and solution convergence for each model.</p>
+</section>
+<section id="imported-meshes">
+<h2>Imported meshes<a class="headerlink" href="#imported-meshes" title="Link to this heading">#</a></h2>
+<p>Pass SI coordinates and zero-based connectivity to <code class="docutils literal notranslate"><span class="pre">TetrahedralMesh</span></code>.
+Quadratic cells use edge order 01, 12, 20, 03, 13, 23. Quality and volume
+use corner geometry only. The audit cannot certify curved elements or
+detect arbitrary self-intersections.</p>
+</section>
 <section id="checking-imported-connectivity">
 <h2>Checking imported connectivity<a class="headerlink" href="#checking-imported-connectivity" title="Link to this heading">#</a></h2>
 <p>Run <code class="docutils literal notranslate"><span class="pre">mesh.topology()</span></code> before assembly. Inspect the returned counts for
@@ -485,6 +540,8 @@ ratios. Supply labels per interval and triangle for thin coatings.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#resolving-a-200-nm-electrode-clearance">Resolving a 200 nm electrode clearance</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#imported-meshes">Imported meshes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#checking-imported-connectivity">Checking imported connectivity</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#layered-solids">Layered solids</a></li>
 </ul>
