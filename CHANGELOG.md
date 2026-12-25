@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
 - Grade wall layers, fit curved CAD features and repair linear tetrahedra.
 
 ## [0.3.0] - 2026-12-25
@@ -19,7 +21,8 @@
 
 - Exchange and audit conforming tetrahedral meshes in SI units.
 
-[Unreleased]: https://github.com/MartinPdeS/Scientific-Mesh/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/Scientific-Mesh/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/MartinPdeS/Scientific-Mesh/releases/tag/v0.4.0
 [0.3.0]: https://github.com/MartinPdeS/Scientific-Mesh/releases/tag/v0.3.0
 [0.2.0]: https://github.com/MartinPdeS/Scientific-Mesh/releases/tag/v0.2.0
 [0.1.0]: https://github.com/MartinPdeS/Scientific-Mesh/releases/tag/v0.1.0
