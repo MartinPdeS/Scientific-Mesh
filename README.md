@@ -2,12 +2,13 @@
 
 [Full report](https://htmlpreview.github.io/?https://github.com/MartinPdeS/Scientific-Mesh/blob/python-coverage-comment-action-data/htmlcov/index.html)
 
-| Name                      |    Stmts |     Miss |   Branch |   BrPart |      Cover |   Missing |
-|-------------------------- | -------: | -------: | -------: | -------: | ---------: | --------: |
-| scientific\_mesh/model.py |      177 |       50 |       62 |       14 |     64.85% |25, 30, 43, 114, 117, 148, 150, 152, 161, 167-\>186, 217, 221, 232, 238-\>240, 245-282 |
-| **TOTAL**                 |  **180** |   **50** |   **62** |   **14** | **65.29%** |           |
+| Name                         |    Stmts |     Miss |   Branch |   BrPart |      Cover |   Missing |
+|----------------------------- | -------: | -------: | -------: | -------: | ---------: | --------: |
+| scientific\_mesh/generate.py |       68 |       13 |       38 |        7 |     73.58% |69, 71, 73, 82, 89, 94-100, 111 |
+| scientific\_mesh/model.py    |      177 |       50 |       62 |       14 |     64.85% |25, 30, 43, 114, 117, 148, 150, 152, 161, 167-\>186, 217, 221, 232, 238-\>240, 245-282 |
+| **TOTAL**                    |  **291** |   **63** |  **116** |   **21** | **72.48%** |           |
 
-1 file skipped due to complete coverage.
+2 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
