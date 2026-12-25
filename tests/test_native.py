@@ -86,3 +86,31 @@ def test_clearance():
     coords = np.unique(mesh.points[:, 0]) * 1e6
     np.testing.assert_allclose(coords[(coords > 0.89) & (coords < 1.11)], np.linspace(0.9, 1.1, 4))
     assert mesh.topology()["interfaces"] > 0 and mesh.topology()["valid"]
+
+
+def test_graded_layers():
+    """Resolve opposing wall layers and retain conforming unit volume."""
+    cube = LevelSet(bounds=((0,) * 3, (1,) * 3), function=lambda points: -np.ones(len(points)))
+    settings = dict(regions={"cube": cube}, spacing=0.5)
+    mesh = generate(**settings, layers={"z_min": (0.01, 2, 3), "z_max": (0.02, 1, 2)})
+    assert np.allclose(np.unique(mesh.points[:, 2]), [0, 0.01, 0.03, 0.07, 0.515, 0.96, 0.98, 1])
+    assert mesh.audit()["volume_m3"] == pytest.approx(1)
+    with pytest.raises(ValueError, match="overlap"):
+        generate(**settings, layers={"x_min": (0.3, 2, 2), "x_max": (0.2, 1, 1)})
+    with pytest.raises(ValueError, match="CAD"):
+        generate(**settings, chord_error=0.01)
+
+
+def test_cad_curvature_convergence():
+    """Compare fitted volumes with an independent analytical sphere."""
+    cad = pytest.importorskip("scientific_cad")
+    if not hasattr(cad.Solid, "sizing_windows"):
+        pytest.skip("Requires the curvature window API.")
+    radius = 1e-6
+    bead = cad.sphere(center=(0, 0, 0), radius=radius)
+    errors = []
+    for tolerance in (40e-9, 10e-9, 2.5e-9):
+        mesh = generate(regions={"bead": bead}, spacing=radius/2, chord_error=tolerance)
+        assert mesh.topology()["valid"]
+        errors.append(abs(mesh.audit()["volume_m3"]/(4*np.pi*radius**3/3)-1))
+    assert errors[2] < 0.004 and errors[2] < errors[1]/3 < errors[0]/9

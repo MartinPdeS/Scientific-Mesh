@@ -103,6 +103,47 @@ class TetrahedralMesh:
             inconsistent_edges=bool(inconsistent),
         )
 
+    def repaired(self, *, weld=False):
+        """Return a compact, positively oriented linear tetrahedral mesh.
+
+        Parameters
+        ----------
+        weld : bool
+            Merge exactly coincident vertices across elements. Enable
+            only for continuous interfaces, never for contact or cracks.
+
+        Returns
+        -------
+        TetrahedralMesh
+            Drops unused points and identical cells of the same region.
+            Conflicting labels, collapsed cells and invalid shared faces
+            raise ValueError. Rebuild node and element selections after
+            renumbering. This does not detect nonadjacent intersections.
+        """
+        if self.cells.shape[1] != 4 or type(weld) is not bool:
+            raise ValueError("Repair requires linear cells and a Boolean weld option.")
+        points, cells = self.points, self.cells
+        if weld:
+            points, mapping = np.unique(points, axis=0, return_inverse=True)
+            cells = mapping.reshape(-1)[cells]
+        _, first, groups = np.unique(np.sort(cells, axis=1), axis=0, return_index=True, return_inverse=True)
+        if np.any(self.labels[first[groups.reshape(-1)]] != self.labels):
+            raise ValueError("Duplicate tetrahedra have conflicting labels.")
+        first.sort()
+        vertices, mapping = np.unique(cells[first], return_inverse=True)
+        cells = mapping.reshape(-1, 4)
+        points = points[vertices]
+        corners = points[cells]
+        signed = np.linalg.det(corners[:, 1:] - corners[:, :1])
+        if not np.isfinite(signed).all() or np.any(signed == 0):
+            raise ValueError("Cannot repair collapsed or nonfinite tetrahedra.")
+        negative = signed < 0
+        cells[negative, :2] = cells[negative, 1::-1]
+        repaired = TetrahedralMesh(points=points, cells=cells, labels=self.labels[first], names=self.names)
+        if not repaired.topology()["valid"]:
+            raise ValueError("Repair leaves inconsistent shared faces.")
+        return repaired
+
     def mark(self, *, residual, adjoint, fraction=0.5):
         """Mark cells covering a fraction of absolute local dual-weighted indicators.
 

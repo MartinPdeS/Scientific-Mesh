@@ -33,7 +33,7 @@ class LevelSet:
         return values
 
 
-def generate(*, regions, spacing, gap_intervals=1, planes=((), (), ()), max_cells=2_000_000, minimum_quality=0.0, workers=1, optimize=0):
+def generate(*, regions, spacing, gap_intervals=1, chord_error=None, layers=None, planes=((), (), ()), max_cells=2_000_000, minimum_quality=0.0, workers=1, optimize=0):
     """Fit linear tetrahedra to named solids or LevelSet objects.
 
     Parameters
@@ -46,6 +46,14 @@ def generate(*, regions, spacing, gap_intervals=1, planes=((), (), ()), max_cell
     gap_intervals : int
         Minimum intervals between separated bounding boxes with positive
         overlap on both transverse axes. This is exact for aligned boxes.
+    chord_error : float, optional
+        Circular sagitta target in metres for Scientific-CAD sizing windows.
+        Refines coordinate slabs across curved primitives. Verify the actual
+        interpolation error separately. Requires compatible CAD solids.
+    layers : mapping, optional
+        Outer box sides such as "z_min" mapped to (first thickness in
+        metres, growth factor, count). Geometric layers insert grid planes
+        before fitting. Other constraints may subdivide each layer.
     planes : sequence of three sequences
         Extra x, y and z coordinates in metres, e.g. boundary layers.
     max_cells : int
@@ -81,10 +89,36 @@ def generate(*, regions, spacing, gap_intervals=1, planes=((), (), ()), max_cell
     if bounds.shape != (len(solids), 2, 3) or not np.isfinite(bounds).all() or np.any(bounds[:, 1] <= bounds[:, 0]):
         raise ValueError("Expected finite lower and upper bounds.")
     lower, upper = bounds[:, 0].min(axis=0), bounds[:, 1].max(axis=0)
+    windows = ((), (), ())
+    if chord_error is not None:
+        if not all(hasattr(solid, "sizing_windows") for solid in solids):
+            raise ValueError("Curvature sizing requires CAD solids with sizing windows.")
+        hints = [solid.sizing_windows(chord_error=chord_error) for solid in solids]
+        windows = tuple(tuple(item for hint in hints for item in hint[axis]) for axis in range(3))
+    layer_planes = [[], [], []]
+    thickness = np.zeros(3)
+    for side, (first, growth, count) in ({} if layers is None else layers).items():
+        if side not in {f"{axis}_{end}" for axis in "xyz" for end in ("min", "max")}:
+            raise ValueError("Use x_min, x_max, y_min, y_max, z_min or z_max.")
+        if type(count) is not int or not 1 <= count <= min(1024, max_cells // 6) or not np.isfinite([first, growth]).all() or first <= 0 or growth < 1:
+            raise ValueError("Check first layer thickness, growth and count.")
+        axis = "xyz".index(side[0])
+        sign = 1 if side.endswith("min") else -1
+        position = lower[axis] if sign == 1 else upper[axis]
+        step = first
+        for _ in range(count):
+            thickness[axis] += step
+            if thickness[axis] >= upper[axis] - lower[axis] or position + sign * step == position:
+                raise ValueError("Layers overlap or cannot be resolved.")
+            position += sign * step
+            layer_planes[axis].append(position)
+            step *= growth
     axes = []
     total = 6
     for axis, step in enumerate(steps):
-        pins = set(planes[axis])
+        pins = set(planes[axis]).union(layer_planes[axis])
+        for start, end, target in windows[axis]:
+            pins.update((start, end))
         if any(not lower[axis] <= x <= upper[axis] for x in pins):
             raise ValueError("Plane outside the mesh domain.")
         pins.update((lower[axis], upper[axis]))
@@ -102,7 +136,8 @@ def generate(*, regions, spacing, gap_intervals=1, planes=((), (), ()), max_cell
         segments = []
         count = 0
         for a, b in zip(ordered, ordered[1:]):
-            ratio = float(b - a) / float(step)
+            local_step = min((target for start, end, target in windows[axis] if start < b and end > a), default=step)
+            ratio = float(b - a) / float(min(step, local_step))
             if ratio > max_cells // total:
                 raise ValueError("Grid exceeds cell budget.")
             intervals = max(1, int(np.ceil(ratio - 8 * np.spacing(ratio))))

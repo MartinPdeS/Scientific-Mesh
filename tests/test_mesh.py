@@ -77,3 +77,21 @@ def test_boundary_layers():
     assert mesh.topology()["boundary_faces"] == 28
     with pytest.raises(ValueError):
         TetrahedralMesh.extrude(**options, heights=[0, 1, 1])
+
+
+def test_repair_shared_interface():
+    """Reconnect coincident faces without silently merging contact surfaces."""
+    points = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1], [0, 0, 0], [9, 9, 9]]
+    cells = [[0, 2, 1, 3], [0, 1, 2, 3], [5, 1, 2, 4]]
+    mesh = TetrahedralMesh(points=points, cells=cells, labels=[0, 0, 1], names=("a", "b"))
+    assert mesh.repaired().topology()["interfaces"] == 0
+    repaired = mesh.repaired(weld=True)
+    assert len(repaired.points) == 5 and len(repaired.cells) == 2
+    assert repaired.topology()["interfaces"] == 1
+    assert repaired.audit()["volume_m3"] == pytest.approx(1/3)
+    assert not repaired.audit()["negative"]
+    assert mesh.topology()["duplicates"] == 1
+    with pytest.raises(ValueError, match="conflicting"):
+        TetrahedralMesh(points=points, cells=cells, labels=[0, 1, 1], names=("a", "b")).repaired()
+    with pytest.raises(ValueError, match="collapsed"):
+        TetrahedralMesh(points=points, cells=[[0, 1, 2, 5]]).repaired(weld=True)

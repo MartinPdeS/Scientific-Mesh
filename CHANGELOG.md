@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Grade wall layers, fit curved CAD features and repair linear tetrahedra.
+
 ## [0.3.0] - 2026-12-25
 
 - Generate linear tetrahedra from level sets and native CAD solids with gap refinement, parallel grid assembly and interior smoothing.

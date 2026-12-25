@@ -6,6 +6,9 @@ Scientific-Mesh
 |mps-conda| |mps-conda-downloads| |mps-conda-release|
 
 Generate, refine and audit linear tetrahedra in C++20 with NumPy. Exchange linear or quadratic meshes in metres.
+Pass ``layers={"z_min": (1e-8, 1.3, 5)}`` to grade five wall layers
+from 10 nm. For compatible Scientific-CAD solids, ``chord_error`` in metres
+also refines coordinate slabs across spherical and cylindrical features.
 
 |mps-docs| |mps-python|
 
@@ -61,6 +64,11 @@ boundaries and prescribed facets require a different representation.
 Use ``generate`` with named solids for material interfaces.
 
 See ``examples/clearance.py`` for a 200 nm electrode gap using the native Scientific-CAD package.
+
+On imported linear meshes, ``clean = mesh.repaired()`` removes identical
+cells and unused nodes and corrects inverted corner ordering.
+Use ``weld=True`` only for continuous interfaces. Coincident contact
+nodes must stay independent. Rebuild selections after renumbering.
 
 Contributing
 ------------
