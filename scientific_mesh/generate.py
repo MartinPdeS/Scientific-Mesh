@@ -1,0 +1,120 @@
+"""Generate conforming linear meshes from implicit regions."""
+
+from dataclasses import dataclass
+from collections.abc import Callable
+import numpy as np
+from . import _native
+from .model import TetrahedralMesh
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LevelSet:
+    """Supply a vectorized implicit region without a CAD dependency.
+
+    Parameters
+    ----------
+    bounds : array_like, shape (2,3)
+        Lower and upper bounding corners in metres.
+    function : callable
+        Maps (N,3) coordinates in metres to (N,) signed values in metres,
+        negative inside. Must be defined throughout the combined domain.
+    """
+
+    bounds: tuple
+    function: Callable
+    planes = ((), (), ())
+    rectilinear = False
+
+    def field(self, *, points):
+        """Evaluate the scalar field at N Cartesian points in metres."""
+        values = np.asarray(self.function(points))
+        if values.dtype.kind not in "iuf" or values.shape != (len(points),):
+            raise ValueError("Expected one real field value per point.")
+        return values
+
+
+def generate(*, regions, spacing, gap_intervals=1, planes=((), (), ()), max_cells=2_000_000, minimum_quality=0.0, workers=1, optimize=0):
+    """Fit linear tetrahedra to named solids or LevelSet objects.
+
+    Parameters
+    ----------
+    regions : mapping
+        Nonempty region names mapped to Scientific-CAD solids or LevelSet
+        instances in metres. Later entries replace earlier material.
+    spacing : float or sequence of three floats
+        Maximum background axis spacing in metres.
+    gap_intervals : int
+        Minimum intervals between separated bounding boxes with positive
+        overlap on both transverse axes. This is exact for aligned boxes.
+    planes : sequence of three sequences
+        Extra x, y and z coordinates in metres, e.g. boundary layers.
+    max_cells : int
+        Limit on intermediate and final tetrahedra, including empty space.
+    minimum_quality : float
+        Reject meshes below this minimum mean ratio in [0,1].
+    workers : int
+        Threads for independent background grid slabs (1 to 64).
+    optimize : int
+        Interior smoothing passes (0 to 100). Exterior and material
+        interfaces remain fixed. Other grid planes may move.
+
+    Returns
+    -------
+    TetrahedralMesh
+        SI coordinates and shared linear interfaces. Curved interfaces
+        use linear edge interpolation. Features without sign changes can
+        be missed. Refine and verify topology and volume before solving.
+    """
+    if type(workers) is not int or type(optimize) is not int:
+        raise ValueError("Expected integer workers and optimization passes.")
+    if not regions or any(not isinstance(key, str) or not key.strip() for key in regions):
+        raise ValueError("Provide named solids.")
+    if type(max_cells) is not int or not 6 <= max_cells <= 100_000_000 or type(gap_intervals) is not int or not 1 <= gap_intervals <= max_cells:
+        raise ValueError("Invalid cell budget or gap intervals.")
+    steps = np.asarray(spacing, dtype=float)
+    if steps.ndim == 0:
+        steps = np.repeat(steps, 3)
+    if steps.shape != (3,) or not np.all(np.isfinite(steps) & (steps > 0)) or not 0 <= minimum_quality <= 1 or len(planes) != 3:
+        raise ValueError("Check spacing, planes and quality.")
+    solids = tuple(regions.values())
+    bounds = np.asarray([s.bounds for s in solids], dtype=float)
+    if bounds.shape != (len(solids), 2, 3) or not np.isfinite(bounds).all() or np.any(bounds[:, 1] <= bounds[:, 0]):
+        raise ValueError("Expected finite lower and upper bounds.")
+    lower, upper = bounds[:, 0].min(axis=0), bounds[:, 1].max(axis=0)
+    axes = []
+    total = 6
+    for axis, step in enumerate(steps):
+        pins = set(planes[axis])
+        if any(not lower[axis] <= x <= upper[axis] for x in pins):
+            raise ValueError("Plane outside the mesh domain.")
+        pins.update((lower[axis], upper[axis]))
+        for solid in solids:
+            pins.update(x for x in solid.planes[axis] if lower[axis] <= x <= upper[axis])
+        if gap_intervals > 1:
+            for start, end in bounds:
+                for other_start, other_end in bounds:
+                    overlap = np.minimum(end, other_end) - np.maximum(start, other_start)
+                    if end[axis] < other_start[axis] and np.count_nonzero(overlap > 0) == 2:
+                        if gap_intervals > max_cells // total:
+                            raise ValueError("Gap exceeds cell budget.")
+                        pins.update(np.linspace(end[axis], other_start[axis], gap_intervals + 1))
+        ordered = sorted(pins)
+        segments = []
+        count = 0
+        for a, b in zip(ordered, ordered[1:]):
+            ratio = float(b - a) / float(step)
+            if ratio > max_cells // total:
+                raise ValueError("Grid exceeds cell budget.")
+            intervals = max(1, int(np.ceil(ratio - 8 * np.spacing(ratio))))
+            count += intervals
+            if count > max_cells // total:
+                raise ValueError("Grid exceeds cell budget.")
+            segments.append((a, b, intervals))
+        total *= count
+        axes.append(segments)
+    coordinates = [np.concatenate([*(np.linspace(a, b, n, endpoint=False) for a, b, n in segments), [segments[-1][1]]]) for segments in axes]
+    points, cells, labels = _native.generate(coordinates, solids, max_cells, workers, optimize)
+    mesh = TetrahedralMesh(points=points, cells=cells, labels=labels, names=tuple(regions))
+    if minimum_quality and mesh.audit()["minimum_ratio"] < minimum_quality:
+        raise ValueError("Mesh falls below the requested minimum quality.")
+    return mesh

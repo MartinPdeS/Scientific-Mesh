@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=77", "pybind11>=3.0.1,<4"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "Scientific-Mesh"
 version = "0.2.0"
-description = "Exchange and audit conforming tetrahedral meshes in SI units"
+description = "Generate, refine and audit conforming tetrahedral meshes in SI units"
 readme = "README.rst"
 requires-python = ">=3.12"
 license = "MIT"
@@ -37,3 +37,19 @@ citation = "CITATION.cff"
 zenodo = ".zenodo.json"
 changelog = "CHANGELOG.md"
 repository = "MartinPdeS/Scientific-Mesh"
+
+[tool.cibuildwheel]
+build = ["cp312-*", "cp313-*", "cp314-*"]
+skip = ["*-musllinux*"]
+test-extras = ["testing"]
+test-command = "python -m pytest --import-mode=importlib {project}/tests"
+
+[tool.cibuildwheel.linux]
+archs = ["x86_64"]
+manylinux-x86_64-image = "manylinux_2_28"
+
+[tool.cibuildwheel.macos]
+archs = ["arm64"]
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]

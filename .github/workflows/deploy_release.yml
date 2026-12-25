@@ -30,11 +30,16 @@ jobs:
       documentation_package_name: Scientific-Mesh
       documentation_python_version: "3.13"
       documentation_retain_versions: 5
-      pypi_package_type: pure
+      pypi_package_type: compiled
+      pypi_build_linux: true
+      pypi_build_macos: true
+      pypi_build_windows: true
+      pypi_macos_install_gcc: false
+      pypi_macos_install_fortran: false
       pypi_python_version: "3.13"
       pypi_test_import: scientific_mesh
-      conda_python_versions: '["3.13"]'
-      conda_os_list: '["ubuntu-latest"]'
+      conda_python_versions: '["3.12", "3.13", "3.14"]'
+      conda_os_list: '["ubuntu-latest", "macos-latest", "windows-2022"]'
       conda_package_name: scientific-mesh
       conda_recipe_path: conda.recipe
       conda_test_import: scientific_mesh

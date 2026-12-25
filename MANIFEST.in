@@ -5,3 +5,7 @@ recursive-include docs *.rst *.py *.svg *.png
 recursive-include tests *.py
 include ruff.toml AGENTS.md
 include CITATION.cff .zenodo.json pytest.ini .coveragerc
+
+recursive-include cpp *.cpp *.hpp
+include .clang-format
+recursive-include examples *.py

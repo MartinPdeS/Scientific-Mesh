@@ -7,16 +7,19 @@ source:
 
 build:
   number: 0
-  noarch: python
+  skip: true  # [py<312 or py>=315]
   script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation
 
 requirements:
+  build:
+    - {{ compiler('cxx') }}
   host:
-    - python >=3.12
+    - pybind11 >=3.0.1,<4
+    - python {{ PY_VER }}*
     - pip
     - setuptools >=77
   run:
-    - python >=3.12
+    - python {{ PY_VER }}*
     - numpy >=1.26
 
 test:
@@ -29,4 +32,4 @@ about:
   home: https://github.com/MartinPdeS/Scientific-Mesh
   license: MIT
   license_file: LICENSE
-  summary: Exchange and audit conforming tetrahedral meshes in SI units
+  summary: Generate, refine and audit conforming tetrahedral meshes in SI units

@@ -13,3 +13,6 @@ build/
 dist/
 node_modules/
 .env
+
+*.so
+*.pyd

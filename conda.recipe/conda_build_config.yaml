@@ -1,0 +1,5 @@
+# conda-build 25 defaults to VS 2017, which the Windows runner lacks.
+c_compiler:    # [win]
+  - vs2022     # [win]
+cxx_compiler:  # [win]
+  - vs2022     # [win]

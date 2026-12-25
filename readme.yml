@@ -1,6 +1,6 @@
 show_description: false
 introduction: |-
-  Exchange and audit conforming tetrahedral meshes in SI units.
+  Generate, refine and audit linear tetrahedra in C++20 with NumPy. Exchange linear or quadratic meshes in metres.
 sections:
 - title: Getting started
   content: |-
@@ -8,15 +8,25 @@ sections:
 
        python -m pip install Scientific-Mesh
 
-    Pass SI coordinates and zero-based connectivity. Quadratic cells use edge order 01, 12, 20, 03, 13, 23. Quality and volume use corner geometry only. The audit cannot certify curved elements or detect arbitrary self-intersections.
+    Mesh a sphere of radius 1 µm from a signed field. Compare its volume
+    with the analytical result and halve the spacing to assess convergence.
 
     .. code-block:: python
 
        import numpy as np
-       from scientific_mesh import TetrahedralMesh
+       from scientific_mesh import LevelSet, generate
 
-       points = np.array([[0,0,0], [1,0,0], [0,1,0], [0,0,1]]) * 1e-6
-       mesh = TetrahedralMesh(points=points, cells=[[0,1,2,3]])
-       print(mesh.audit())
+       radius = 1e-6
+       bead = LevelSet(bounds=((-radius,) * 3, (radius,) * 3),
+                       function=lambda p: np.linalg.norm(p, axis=1) - radius)
+       for intervals in (6, 12, 24):
+           mesh = generate(regions={"bead": bead}, spacing=2 * radius / intervals)
+           volume = mesh.audit()["volume_m3"]
+           print(intervals, abs(volume / (4 * np.pi * radius**3 / 3) - 1))
 
-    Pass indices from mesh.mark to mesh.refine for conforming linear edge bisection and field transfer maps.
+    For a point cloud, ``delaunay(points=xyz)`` fills the convex hull.
+    It scans all cells per insertion and suits small clouds. Holes, material
+    boundaries and prescribed facets require a different representation.
+    Use ``generate`` with named solids for material interfaces.
+
+    See ``examples/clearance.py`` for a 200 nm electrode gap using the native Scientific-CAD package.

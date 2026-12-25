@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Generate linear tetrahedra from level sets and native CAD solids with gap refinement, parallel grid assembly and interior smoothing.
+- Add unconstrained Delaunay tetrahedralization for small point clouds with exact fallback predicates.
+
 ## [0.2.0] - 2026-12-25
 
 - Extrude planar triangulations into graded layers. Bisect marked edges across material interfaces and preserve field transfer maps.
