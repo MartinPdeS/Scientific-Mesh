@@ -18,3 +18,62 @@ def test_regular_tetrahedra():
     assert not mesh.mark(residual=[0, 0], adjoint=[5, 4]).size
     with pytest.raises(ValueError):
         TetrahedralMesh(points=points, cells=[[0, 1, 2, -1]])
+
+
+def test_interfaces():
+    """A two-material bipyramid has six exterior faces and one interface."""
+    points = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1], [0, 0, 2]]
+    cells = [[0, 1, 2, 3], [2, 1, 0, 4]]
+    topology = TetrahedralMesh(points=points, cells=cells, names=["a", "b"], labels=[0, 1]).topology()
+    assert topology["valid"] and topology["boundary_faces"] == 6 and topology["interfaces"] == 1
+    assert TetrahedralMesh(points=points, cells=cells + [[0, 1, 2, 5]]).topology()["nonmanifold"] == 1
+    assert TetrahedralMesh(points=points, cells=[cells[0], [0, 1, 2, 5]]).topology()["overlapping_neighbors"] == 1
+    assert TetrahedralMesh(points=points, cells=cells + [cells[0]]).topology()["duplicates"] == 1
+    quadratic = [[0, 1, 2, 3, 6, 7, 8, 9, 10, 11], [0, 1, 2, 4, 6, 7, 8, 12, 13, 14]]
+    points += [[0, 0, 0]] * 10
+    assert TetrahedralMesh(points=points, cells=quadratic).topology()["valid"]
+    quadratic[1][4] = 15
+    assert TetrahedralMesh(points=points, cells=quadratic).topology()["inconsistent_edges"]
+
+
+def test_goal_refinement():
+    """A marker on one side also splits the adjacent material on the shared edge."""
+    points = np.array([[0, 0, 0], [3, 0, 0], [1, 1, 0], [1, 0, 1], [1, 0, -1]], float)
+    mesh = TetrahedralMesh(points=points, cells=[[0, 1, 2, 3], [1, 0, 2, 4]], labels=[0, 1], names=("a", "b"))
+    marked = mesh.mark(residual=[10, 1], adjoint=[1, 1])
+    refined, parent, edges = mesh.refine(marked=marked)
+    assert refined.topology()["interfaces"] == 2
+    assert refined.topology()["valid"] and refined.audit()["negative"] == 0
+    assert refined.audit()["volume_m3"] == pytest.approx(mesh.audit()["volume_m3"])
+    np.testing.assert_array_equal(refined.labels, mesh.labels[parent])
+    np.testing.assert_array_equal(edges, [[0, 1]])
+    gradient = np.array([3, -2, 1])
+    np.testing.assert_allclose((points @ gradient)[edges].mean(axis=1), refined.points[len(points):] @ gradient)
+    with pytest.raises(ValueError, match="budget"):
+        mesh.refine(marked=marked, max_cells=3)
+    _, _, anisotropic = mesh.refine(marked=marked, lengths=[1, 1, 0.1])
+    assert 3 in anisotropic[0]
+
+
+def test_simultaneous_interface_edges():
+    """Equal longest edges chosen in different local orders share the same face split."""
+    points = [[0, 0, 0], [1, 1, 0], [1, 0, 1], [0.5, 0.5, 0.5], [0.75, 0.25, 0.25]]
+    mesh = TetrahedralMesh(points=points, cells=[[0, 1, 2, 3], [2, 1, 0, 4]], labels=[0, 1], names=("a", "b"))
+    refined, parent, edges = mesh.refine(marked=[0, 1, 0])
+    assert len(edges) == 2
+    assert refined.topology()["interfaces"] == 3
+    assert refined.topology()["valid"]
+    assert refined.audit()["volume_m3"] == pytest.approx(mesh.audit()["volume_m3"])
+    np.testing.assert_array_equal(np.bincount(parent), [3, 3])
+
+
+def test_boundary_layers():
+    """Reversed input winding and a material transition preserve all shared faces."""
+    options = dict(points=[[0, 0], [1, 0], [1, 2], [0, 2]], triangles=[[0, 1, 2], [3, 2, 0]])
+    mesh = TetrahedralMesh.extrude(**options, heights=[0, 0.01, 0.1, 1], labels=[[0, 0], [1, 1], [1, 1]], names=("coat", "core"))
+    assert mesh.audit()["volume_m3"] == pytest.approx(2)
+    assert mesh.audit()["negative"] == 0
+    assert mesh.topology()["valid"] and mesh.topology()["interfaces"] == 2
+    assert mesh.topology()["boundary_faces"] == 28
+    with pytest.raises(ValueError):
+        TetrahedralMesh.extrude(**options, heights=[0, 1, 1])

@@ -58,6 +58,51 @@ class TetrahedralMesh:
             minimum = min(minimum, float(quality.min()))
         return dict(volume_m3=volume, minimum_ratio=minimum, poor=poor, negative=negative, degenerate=degenerate, bytes=self.points.nbytes + self.cells.nbytes + self.labels.nbytes)
 
+    def topology(self):
+        """Check tetrahedral connectivity and shared interfaces before assembly.
+
+        Returns
+        -------
+        dict
+            Face and cell counts, plus consistency of quadratic edge nodes.
+            Uses a sorted face table with four rows per cell. Coincident
+            surfaces with independent node IDs and geometric foldovers
+            require separate geometric checks.
+        """
+        corners = self.cells[:, :4]
+        repeats = np.any(np.diff(np.sort(self.cells, axis=1), axis=1) == 0, axis=1)
+        duplicates = len(corners) - len(np.unique(np.sort(corners, axis=1), axis=0))
+        faces = np.sort(corners[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+        order = np.lexsort(faces.T)
+        starts = np.r_[0, np.flatnonzero(np.any(np.diff(faces[order], axis=0), axis=1)) + 1]
+        counts = np.diff(np.r_[starts, len(order)])
+        paired = starts[counts == 2]
+        first, second = order[paired], order[paired + 1]
+        interfaces = np.count_nonzero(self.labels[first // 4] != self.labels[second // 4])
+        # Opposite corners must lie on different sides even if local node
+        # orientation differs between neighbouring tetrahedra.
+        a, b, c = self.points[faces[first]].transpose(1, 0, 2)
+        normals = np.cross(b - a, c - a)
+        sides = [np.sign(np.einsum("ij,ij->i", normals, self.points[corners[row // 4, row % 4]] - a)) for row in (first, second)]
+        overlaps = np.count_nonzero(sides[0] * sides[1] >= 0)
+        inconsistent = False
+        if self.cells.shape[1] == 10:
+            edges = np.sort(corners[:, [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]]].reshape(-1, 2), axis=1)
+            mids = self.cells[:, 4:].ravel()
+            pairs = len(np.unique(np.column_stack((edges, mids)), axis=0))
+            inconsistent = pairs != len(np.unique(edges, axis=0)) or pairs != len(np.unique(mids)) or np.intersect1d(corners, mids).size > 0
+        nonmanifold = int(np.count_nonzero(counts > 2))
+        return dict(
+            valid=not (np.any(repeats) or duplicates or nonmanifold or overlaps or inconsistent),
+            boundary_faces=int(np.count_nonzero(counts == 1)),
+            interfaces=int(interfaces),
+            nonmanifold=nonmanifold,
+            duplicates=duplicates,
+            repeated_nodes=int(repeats.sum()),
+            overlapping_neighbors=int(overlaps),
+            inconsistent_edges=bool(inconsistent),
+        )
+
     def mark(self, *, residual, adjoint, fraction=0.5):
         """Mark cells covering a fraction of absolute local dual-weighted indicators.
 
@@ -73,6 +118,126 @@ class TetrahedralMesh:
         order = np.argsort(-weights, kind="stable")
         cumulative = np.cumsum(weights[order])
         return order[: np.searchsorted(cumulative, fraction * cumulative[-1]) + 1] if cumulative[-1] else order[:0]
+
+    def refine(self, *, marked, lengths=None, max_cells=None):
+        """Bisect chosen edges across their full incident stars.
+
+        Parameters
+        ----------
+        marked : integer array_like
+            Indices of cells to refine, for example from mark().
+        lengths : array_like, optional
+            Three positive target lengths in metres along x, y and z.
+            The longest edge in this scaled metric is selected per marker.
+        max_cells : int, optional
+            Abort before creating more cells than this limit.
+
+        Returns
+        -------
+        mesh : TetrahedralMesh
+            Refined linear mesh. Input must already be conforming.
+        parent : ndarray
+            Original cell index for each output cell.
+        endpoints : ndarray
+            Pairs of input nodes for appended midpoints. Transfer P1 fields
+            with values[endpoints].mean(axis=1). No surface projection.
+        """
+        markers = np.asarray(marked)
+        scale = np.ones(3) if lengths is None else np.asarray(lengths, dtype=float)
+        if self.cells.shape[1] != 4 or markers.ndim != 1 or (markers.size and (markers.dtype.kind not in "iu" or markers.min() < 0 or markers.max() >= len(self.cells))):
+            raise ValueError("Provide linear tetrahedra and valid cell indices.")
+        if scale.shape != (3,) or not np.all(np.isfinite(scale) & (scale > 0)):
+            raise ValueError("Provide three finite positive target lengths.")
+        if max_cells is not None and (type(max_cells) is not int or max_cells < len(self.cells)):
+            raise ValueError("Invalid cell budget.")
+        local = np.array([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])
+        candidates = np.sort(self.cells[np.unique(markers.astype(np.int64))][:, local], axis=2)
+        delta = (self.points[candidates[:, :, 0]] - self.points[candidates[:, :, 1]]) / scale
+        longest = np.argmax(np.einsum("ijk,ijk->ij", delta, delta), axis=1)
+        endpoints = np.unique(candidates[np.arange(len(longest)), longest], axis=0)
+        cells = self.cells.copy()
+        parent = np.arange(len(cells))
+        if not len(endpoints):
+            return type(self)(points=self.points.copy(), cells=cells, labels=self.labels.copy(), names=self.names), parent, endpoints
+        midpoints = self.points[endpoints].mean(axis=1)
+        base = len(self.points) + len(midpoints)
+        keys = endpoints[:, 0] * base + endpoints[:, 1]
+        # Every face sees its marked edges in the same global order,
+        # including faces where a neighboring cell selected a different edge.
+        for _ in range(6):
+            edge_id = np.full(len(cells), len(keys))
+            for left, right in local:
+                start, stop = np.sort(cells[:, [left, right]], axis=1).T
+                code = start * base + stop
+                index = np.minimum(np.searchsorted(keys, code), len(keys) - 1)
+                np.minimum(edge_id, index, out=edge_id, where=keys[index] == code)
+            rows = np.flatnonzero(edge_id < len(keys))
+            if not len(rows):
+                break
+            if max_cells is not None and len(cells) + len(rows) > max_cells:
+                raise ValueError("Conforming refinement exceeds the cell budget.")
+            chosen = edge_id[rows]
+            first, second = endpoints[chosen].T
+            children = cells[rows]
+            cells[rows, np.argmax(children == first[:, None], axis=1)] = len(self.points) + chosen
+            children[np.arange(len(rows)), np.argmax(children == second[:, None], axis=1)] = len(self.points) + chosen
+            cells = np.vstack((cells, children))
+            parent = np.concatenate((parent, parent[rows]))
+        mesh = type(self)(points=np.vstack((self.points, midpoints)), cells=cells, labels=self.labels[parent], names=self.names)
+        return mesh, parent, endpoints
+
+    @classmethod
+    def extrude(cls, *, points, triangles, heights, labels=None, names=("background",)):
+        """Build conforming tetrahedral layers on a planar triangulation.
+
+        Parameters
+        ----------
+        points : array_like, shape (N, 2)
+            Planar vertex coordinates in metres.
+        triangles : integer array_like, shape (T, 3)
+            Conforming, nonoverlapping triangle connectivity. Holes are allowed.
+        heights : array_like, shape (L + 1,)
+            Strictly increasing z planes in metres, including both ends.
+            Use smaller increments near walls to resolve boundary layers.
+        labels : integer array_like, optional
+            Region per triangle or an array of shape (L, T) for a stack.
+        names : sequence of str
+            Region names indexed by labels.
+
+        Returns
+        -------
+        TetrahedralMesh
+            Three positive tetrahedra per prism, ordered by layer and triangle.
+            Slender layers can reduce element quality. Check audit() before use.
+        """
+        xy = np.asarray(points)
+        planes = np.asarray(heights)
+        base = np.asarray(triangles)
+        if xy.ndim != 2 or xy.shape[1] != 2 or xy.dtype.kind not in "iuf" or not np.isfinite(xy).all():
+            raise ValueError("Provide finite planar points.")
+        if planes.ndim != 1 or len(planes) < 2 or planes.dtype.kind not in "iuf" or not np.isfinite(planes).all() or np.any(np.diff(planes.astype(float)) <= 0):
+            raise ValueError("Use increasing finite layer heights.")
+        if base.ndim != 2 or base.shape[1] != 3 or not len(base) or base.dtype.kind not in "iu" or base.min() < 0 or base.max() >= len(xy):
+            raise ValueError("Invalid triangle connectivity.")
+        count = len(xy)
+        xyz = np.empty((len(planes), count, 3))
+        xyz[:, :, :2] = xy
+        xyz[:, :, 2] = planes[:, None]
+        # The lower-index endpoint always connects to the upper copy of
+        # the higher-index endpoint, independently of local winding.
+        a, b, c = np.sort(base.astype(np.int64), axis=1).T
+        vectors = xyz[0, b] - xyz[0, a]
+        areas = np.cross(vectors, xyz[0, c] - xyz[0, a])[:, 2]
+        if np.any(areas == 0):
+            raise ValueError("Zero area base triangle.")
+        template = np.stack([[a, b, c, c + count], [a, b, c + count, b + count], [a, a + count, b + count, c + count]]).transpose(2, 0, 1)
+        template[areas < 0] = template[areas < 0][:, :, [1, 0, 2, 3]]
+        layers = len(planes) - 1
+        cells = template[None] + np.arange(layers)[:, None, None, None] * count
+        regions = None
+        if labels is not None:
+            regions = np.repeat(np.broadcast_to(labels, (layers, len(base))).ravel(), 3)
+        return cls(points=xyz.reshape(-1, 3), cells=cells.reshape(-1, 4), labels=regions, names=names)
 
     @classmethod
     def from_gmsh(cls, *, model, scale=1.0):

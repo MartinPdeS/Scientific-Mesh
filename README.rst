@@ -50,6 +50,8 @@ Pass SI coordinates and zero-based connectivity. Quadratic cells use edge order 
    mesh = TetrahedralMesh(points=points, cells=[[0,1,2,3]])
    print(mesh.audit())
 
+Pass indices from mesh.mark to mesh.refine for conforming linear edge bisection and field transfer maps.
+
 Contributing
 ------------
 
