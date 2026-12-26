@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Scientific Mesh &#8212; Scientific Mesh 0.4.0 documentation</title>
+    <title>Scientific Mesh &#8212; Scientific Mesh 0.5.0 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=1437fa6d"></script>
+    <script src="_static/documentation_options.js?v=70f82a29"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="_static/design-tabs.js?v=fcb327ea"></script>
@@ -48,7 +48,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://raw.githubusercontent.com/MartinPdeS/Scientific-Mesh/documentation_page/version_switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.4.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.5.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -59,7 +59,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.4.0" />
+  <meta name="docsearch:version" content="0.5.0" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -507,6 +507,10 @@ heights in metres. For a 100 µm channel, heights of 0, 1, 5, 20, 50, 80,
 per interval. Keep the lateral spacing small enough for acceptable aspect
 ratios. Supply labels per interval and triangle for thin coatings.</p>
 </section>
+<section id="geometry-edits">
+<h2>Geometry edits<a class="headerlink" href="#geometry-edits" title="Link to this heading">#</a></h2>
+<p>Use remesh_edit for local linear changes and jacobian_bounds to certify curved tetrahedra. repair_curvature limits midpoint motion in metres.</p>
+</section>
 </section>
 
 
@@ -544,6 +548,7 @@ ratios. Supply labels per interval and triangle for thin coatings.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#imported-meshes">Imported meshes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#checking-imported-connectivity">Checking imported connectivity</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#layered-solids">Layered solids</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#geometry-edits">Geometry edits</a></li>
 </ul>
   </nav></div>
 

@@ -80,3 +80,9 @@ heights in metres. For a 100 µm channel, heights of 0, 1, 5, 20, 50, 80,
 95, 99 and 100 µm refine both walls. Each triangle becomes three tetrahedra
 per interval. Keep the lateral spacing small enough for acceptable aspect
 ratios. Supply labels per interval and triangle for thin coatings.
+
+
+Geometry edits
+--------------
+
+Use remesh_edit for local linear changes and jacobian_bounds to certify curved tetrahedra. repair_curvature limits midpoint motion in metres.
