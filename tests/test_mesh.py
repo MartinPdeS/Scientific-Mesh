@@ -48,7 +48,7 @@ def test_goal_refinement():
     np.testing.assert_array_equal(refined.labels, mesh.labels[parent])
     np.testing.assert_array_equal(edges, [[0, 1]])
     gradient = np.array([3, -2, 1])
-    np.testing.assert_allclose((points @ gradient)[edges].mean(axis=1), refined.points[len(points):] @ gradient)
+    np.testing.assert_allclose((points @ gradient)[edges].mean(axis=1), refined.points[len(points) :] @ gradient)
     with pytest.raises(ValueError, match="budget"):
         mesh.refine(marked=marked, max_cells=3)
     _, _, anisotropic = mesh.refine(marked=marked, lengths=[1, 1, 0.1])
@@ -88,10 +88,34 @@ def test_repair_shared_interface():
     repaired = mesh.repaired(weld=True)
     assert len(repaired.points) == 5 and len(repaired.cells) == 2
     assert repaired.topology()["interfaces"] == 1
-    assert repaired.audit()["volume_m3"] == pytest.approx(1/3)
+    assert repaired.audit()["volume_m3"] == pytest.approx(1 / 3)
     assert not repaired.audit()["negative"]
     assert mesh.topology()["duplicates"] == 1
     with pytest.raises(ValueError, match="conflicting"):
         TetrahedralMesh(points=points, cells=cells, labels=[0, 1, 1], names=("a", "b")).repaired()
     with pytest.raises(ValueError, match="collapsed"):
         TetrahedralMesh(points=points, cells=[[0, 1, 2, 5]]).repaired(weld=True)
+
+
+def test_quadratic_certificate_and_repair():
+    vertices = np.vstack((np.zeros(3), np.eye(3)))
+    pairs = np.array([[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]])
+    points = np.vstack((vertices, vertices[pairs].mean(1)))
+    grid = TetrahedralMesh(points=points, cells=[np.arange(10)])
+    np.testing.assert_allclose(grid.jacobian_bounds(), 1)
+    points[4, 0] = 0.1
+    np.testing.assert_allclose(grid.jacobian_bounds(), [[-0.6, 2.6]])
+    with pytest.raises(ValueError):
+        grid.repair_curvature(max_shift=0.01)
+    fixed = grid.repair_curvature(max_shift=0.21)
+    assert fixed.jacobian_bounds().min() > 0 and grid.points[4, 0] == 0.1
+
+
+def test_remesh_local():
+    tetra = np.vstack((np.zeros(3), np.eye(3)))
+    grid = TetrahedralMesh(points=np.vstack((tetra, tetra + 3)), cells=[[0, 1, 2, 3], [4, 5, 6, 7]])
+    changed, parent, _ = grid.remesh_edit(nodes=[1], positions=[[1.5, 0, 0]])
+    assert (parent == 1).sum() == 1
+    assert changed.audit()["volume_m3"] == pytest.approx(2.5 / 6)
+    with pytest.raises(ValueError):
+        grid.remesh_edit(nodes=[1], positions=[[-1, 0, 0]])

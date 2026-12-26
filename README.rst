@@ -9,6 +9,7 @@ Generate, refine and audit linear tetrahedra in C++20 with NumPy. Exchange linea
 Pass ``layers={"z_min": (1e-8, 1.3, 5)}`` to grade five wall layers
 from 10 nm. For compatible Scientific-CAD solids, ``chord_error`` in metres
 also refines coordinate slabs across spherical and cylindrical features.
+Use remesh_edit for local linear changes and jacobian_bounds to certify curved tetrahedra. repair_curvature limits midpoint motion in metres.
 
 |mps-docs| |mps-python|
 

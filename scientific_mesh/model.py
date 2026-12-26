@@ -1,5 +1,6 @@
 """SI tetrahedra with compact connectivity and region labels."""
 
+from itertools import combinations_with_replacement, permutations
 import numpy as np
 
 
@@ -102,6 +103,102 @@ class TetrahedralMesh:
             overlapping_neighbors=int(overlaps),
             inconsistent_edges=bool(inconsistent),
         )
+
+    def remesh_edit(self, *, nodes, positions, max_cells=None):
+        """Refine the incident stars after a small piecewise-linear shape edit.
+
+        Parameters
+        ----------
+        nodes : integer array_like
+            Distinct existing node IDs to move, including any affected interface nodes.
+        positions : array_like
+            New coordinates in metres, shape (len(nodes), 3).
+        max_cells : int, optional
+            Hard output limit.
+
+        Returns
+        -------
+        tuple
+            New mesh, parent element IDs and split edge pairs as in refine().
+            Rejects local inversions. Check distant surfaces separately for collisions.
+        """
+        nodes = np.asarray(nodes)
+        xyz = np.asarray(positions, dtype=float)
+        if self.cells.shape[1] != 4 or nodes.ndim != 1 or not nodes.size or nodes.dtype.kind not in "iu" or nodes.min() < 0 or nodes.max() >= len(self.points) or len(np.unique(nodes)) != len(nodes):
+            raise ValueError("Select distinct linear mesh vertices.")
+        if xyz.shape != (len(nodes), 3) or not np.isfinite(xyz).all():
+            raise ValueError("Supply finite replacement positions.")
+        points = self.points.copy()
+        points[nodes] = xyz
+        affected = np.flatnonzero(np.isin(self.cells, nodes).any(1))
+        if not len(affected):
+            raise ValueError("No incident elements.")
+        corners = points[self.cells[affected]]
+        if np.any(np.linalg.det(corners[:, 1:] - corners[:, :1]) <= 0):
+            raise ValueError("Edit folds an element. Rebuild the mesh.")
+        edited = type(self)(points=points, cells=self.cells, labels=self.labels, names=self.names)
+        if not edited.topology()["valid"]:
+            raise ValueError("Edit invalidates a shared face.")
+        return edited.refine(marked=affected, max_cells=max_cells)
+
+    def jacobian_bounds(self, *, batch=1024):
+        """Bound each quadratic Jacobian determinant in m³ on the whole simplex.
+
+        Returns
+        -------
+        ndarray
+            Lower and upper cubic Bernstein bounds per element. A nonpositive
+            lower bound is inconclusive, even when all sampled values are positive.
+        """
+        if self.cells.shape[1] != 10 or type(batch) is not int or batch < 1:
+            raise ValueError("Use ten-node tetrahedra and a positive batch size.")
+        gradients = np.vstack((-np.ones(3), np.eye(3)))
+        weights = np.eye(4)
+        i, j = np.array([[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]]).T
+        derivatives = np.concatenate(((4 * weights[:, :, None] - 1) * gradients, 4 * (weights[:, i, None] * gradients[j] + weights[:, j, None] * gradients[i])), axis=1)
+        bounds = np.empty((len(self.cells), 2))
+        # The three Jacobian columns are affine. Symmetrize their mixed
+        # determinants to obtain the 20 control coefficients of the cubic.
+        triples = list(combinations_with_replacement(range(4), 3))
+        for start in range(0, len(self.cells), batch):
+            vertices = self.points[self.cells[start : start + batch]]
+            jac = np.einsum("vij,bik->bvjk", derivatives, vertices - vertices[:, :1])
+            coefficients = []
+            for triple in triples:
+                terms = set(permutations(triple))
+                coefficients.append(sum(np.einsum("bi,bi->b", jac[:, a, 0], np.cross(jac[:, b, 1], jac[:, c, 2])) for a, b, c in terms) / len(terms))
+            bounds[start : start + len(vertices)] = np.stack((np.min(coefficients, axis=0), np.max(coefficients, axis=0)), axis=1)
+        if not np.isfinite(bounds).all():
+            raise ValueError("Nonfinite Jacobian bounds.")
+        return bounds
+
+    def repair_curvature(self, *, max_shift):
+        """Relax shared edge nodes toward straight chords within max_shift metres.
+
+        Returns
+        -------
+        TetrahedralMesh
+            A copy with positive Jacobian lower bounds. Changes the curved
+            geometry, so recheck CAD deviations before accepting the mesh.
+        """
+        if self.cells.shape[1] != 10 or not 0 <= max_shift < np.inf or not self.topology()["valid"]:
+            raise ValueError("Use consistent quadratic connectivity and a finite displacement budget.")
+        points = self.points.copy()
+        result = type(self)(points=points, cells=self.cells, labels=self.labels, names=self.names)
+        pairs = np.array([[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]])
+        for step in range(14):
+            flagged = self.cells[result.jacobian_bounds()[:, 0] <= 0]
+            if not len(flagged):
+                return result
+            corners = points[flagged[:, :4]]
+            if np.any(np.linalg.det(corners[:, 1:] - corners[:, :1]) <= 0):
+                raise ValueError("Repair linear corners first.")
+            ids = flagged[:, 4:]
+            target = corners[:, pairs].mean(axis=2)
+            points[ids] = target if step == 12 else (points[ids] + target) / 2
+            if np.max(np.linalg.norm(points[ids] - self.points[ids], axis=2)) > max_shift:
+                raise ValueError("Curvature repair exceeds displacement budget.")
+        raise ValueError("Rebuild the curved mesh.")
 
     def repaired(self, *, weld=False):
         """Return a compact, positively oriented linear tetrahedral mesh.

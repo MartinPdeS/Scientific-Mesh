@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Remesh local geometry edits, bound curved tetrahedron Jacobians and repair invalid curvature.
+
 ## [0.4.0] - 2026-12-25
 
 - Grade wall layers, fit curved CAD features and repair linear tetrahedra.
