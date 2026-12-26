@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Scientific Mesh &#8212; Scientific Mesh 0.5.0 documentation</title>
+    <title>Scientific Mesh &#8212; Scientific Mesh 0.6.0 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=70f82a29"></script>
+    <script src="_static/documentation_options.js?v=dda85ae5"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="_static/design-tabs.js?v=fcb327ea"></script>
@@ -48,7 +48,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://raw.githubusercontent.com/MartinPdeS/Scientific-Mesh/documentation_page/version_switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.5.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.6.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -59,7 +59,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.5.0" />
+  <meta name="docsearch:version" content="0.6.0" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -440,9 +440,10 @@ with the analytical result and halve the spacing to assess convergence.</p>
 </pre></div>
 </div>
 <p>For a point cloud, <code class="docutils literal notranslate"><span class="pre">delaunay(points=xyz)</span></code> fills the convex hull.
-It scans all cells per insertion and suits small clouds. Holes, material
-boundaries and prescribed facets require a different representation.
-Use <code class="docutils literal notranslate"><span class="pre">generate</span></code> with named solids for material interfaces.</p>
+Use <code class="docutils literal notranslate"><span class="pre">triangulate</span></code> for planar constraints and <code class="docutils literal notranslate"><span class="pre">fill_planar</span></code> for graded
+interior sizing. Use <code class="docutils literal notranslate"><span class="pre">tetrahedralize</span></code> for prescribed triangular surfaces
+and seed-based material regions. Recovery is bounded and may fail.
+Use <code class="docutils literal notranslate"><span class="pre">generate</span></code> with named solids for implicit material interfaces.</p>
 <section id="resolving-a-200-nm-electrode-clearance">
 <h2>Resolving a 200 nm electrode clearance<a class="headerlink" href="#resolving-a-200-nm-electrode-clearance" title="Link to this heading">#</a></h2>
 <p>Install the native Scientific-CAD package alongside Scientific-Mesh.
@@ -511,6 +512,113 @@ ratios. Supply labels per interval and triangle for thin coatings.</p>
 <h2>Geometry edits<a class="headerlink" href="#geometry-edits" title="Link to this heading">#</a></h2>
 <p>Use remesh_edit for local linear changes and jacobian_bounds to certify curved tetrahedra. repair_curvature limits midpoint motion in metres.</p>
 </section>
+<section id="unstructured-sections">
+<h2>Unstructured sections<a class="headerlink" href="#unstructured-sections" title="Link to this heading">#</a></h2>
+<p>The segment indices below isolate a square channel. The seed retains
+the surrounding material. To fill both regions, add a second named
+seed inside the channel.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scientific_mesh</span><span class="w"> </span><span class="kn">import</span> <span class="n">fill_planar</span><span class="p">,</span> <span class="n">TetrahedralMesh</span>
+
+<span class="n">xy</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">],[</span><span class="mi">1</span><span class="p">,</span><span class="mi">0</span><span class="p">],[</span><span class="mi">1</span><span class="p">,</span><span class="mi">1</span><span class="p">],[</span><span class="mi">0</span><span class="p">,</span><span class="mi">1</span><span class="p">],[</span><span class="mf">.3</span><span class="p">,</span><span class="mf">.3</span><span class="p">],[</span><span class="mf">.7</span><span class="p">,</span><span class="mf">.3</span><span class="p">],[</span><span class="mf">.7</span><span class="p">,</span><span class="mf">.7</span><span class="p">],[</span><span class="mf">.3</span><span class="p">,</span><span class="mf">.7</span><span class="p">]])</span> <span class="o">*</span> <span class="mf">1e-3</span>
+<span class="n">loop</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">4</span><span class="p">,</span><span class="mi">5</span><span class="p">],[</span><span class="mi">5</span><span class="p">,</span><span class="mi">6</span><span class="p">],[</span><span class="mi">6</span><span class="p">,</span><span class="mi">7</span><span class="p">],[</span><span class="mi">7</span><span class="p">,</span><span class="mi">4</span><span class="p">]]</span>
+<span class="n">points</span><span class="p">,</span> <span class="n">triangles</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">fill_planar</span><span class="p">(</span>
+    <span class="n">points</span><span class="o">=</span><span class="n">xy</span><span class="p">,</span> <span class="n">segments</span><span class="o">=</span><span class="n">loop</span><span class="p">,</span> <span class="n">spacing</span><span class="o">=</span><span class="mf">90e-6</span><span class="p">,</span>
+    <span class="n">regions</span><span class="o">=</span><span class="p">{</span><span class="s2">"wall"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.1e-3</span><span class="p">,</span><span class="mf">0.2e-3</span><span class="p">]},</span>
+<span class="p">)</span>
+<span class="n">mesh</span> <span class="o">=</span> <span class="n">TetrahedralMesh</span><span class="o">.</span><span class="n">extrude</span><span class="p">(</span>
+    <span class="n">points</span><span class="o">=</span><span class="n">points</span><span class="p">,</span> <span class="n">triangles</span><span class="o">=</span><span class="n">triangles</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="n">labels</span><span class="p">,</span>
+    <span class="n">names</span><span class="o">=</span><span class="p">(</span><span class="s2">"wall"</span><span class="p">,),</span> <span class="n">heights</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.5e-3</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">audit</span><span class="p">()[</span><span class="s2">"volume_m3"</span><span class="p">])</span>  <span class="c1"># 4.2e-10</span>
+</pre></div>
+</div>
+<p>Supply straight noncrossing segments, split at every junction. For
+unstructured volumes pass a closed triangular surface, interior sizing
+points and one seed per connected material to <code class="docutils literal notranslate"><span class="pre">tetrahedralize</span></code>. The
+mesher attempts to recover missing faces by shared edge insertion,
+then retries poor cavities with extra interior points. Both steps have
+finite budgets. Exact predicate fallbacks apply to Delaunay decisions.
+Seed location, midpoint coordinates and quality use floating point.
+Check topology, component volume and minimum ratio before solving.</p>
+<p>For a linear mesh with M elements, <code class="docutils literal notranslate"><span class="pre">adapt</span></code> takes an (M,3,3) positive
+definite metric in inverse square metres. Use eigenvectors for the
+desired directions and inverse squared target lengths as eigenvalues.
+Each round splits overlong edges across their whole star. Children
+inherit the original tensor. Recompute the field between solves.
+<code class="docutils literal notranslate"><span class="pre">coarsen</span></code> can remove a four-cell interior star in a single material.
+<code class="docutils literal notranslate"><span class="pre">wall_layers</span></code> sweeps a consistently wound surface along averaged normals.
+It rejects local foldover. Check distant surface collisions separately.</p>
+</section>
+<section id="acceptance-studies">
+<h2>Acceptance studies<a class="headerlink" href="#acceptance-studies" title="Link to this heading">#</a></h2>
+<p>Run these commands from the Scientific-Mesh checkout. External mesher
+bindings are optional and used only by the selected comparison.
+The STEP study uses the ten synthetic files from a sibling
+OptiFEM-Benchmarks checkout and writes ten additional assemblies in
+a temporary directory. Gmsh imports STEP and samples edges. Scientific-Mesh
+triangulates the shared profile and generates the volume.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">python tools/compare_meshers.py native --output native.csv</span>
+<span class="go">python tools/compare_meshers.py recovery --output recovery.csv</span>
+<span class="go">python tools/compare_meshers.py tetgen --output tetgen.csv</span>
+<span class="go">python tools/compare_meshers.py gmsh --output gmsh.csv</span>
+<span class="go">python tools/compare_meshers.py netgen --output netgen.csv</span>
+<span class="go">python tools/assembly_studies.py --output assembly.csv</span>
+</pre></div>
+</div>
+<p>Each backend sees ten profile families at ten aspect ratios.
+The native sweep uses the common end triangulation. Recovery starts
+from the surface triangles. The other generators have different
+policies for adding nodes. Times exclude initial profile construction
+and final audits. Peak RSS includes previous cases and imports.
+These results do not predict performance on arbitrary assemblies.
+In the OptiFEM checkout run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">validation/mesh_physics.py</span></code>
+for ten analytical studies at three resolutions.</p>
+<section id="interpreting-the-measurements">
+<h3>Interpreting the measurements<a class="headerlink" href="#interpreting-the-measurements" title="Link to this heading">#</a></h3>
+<p>A local development run on Apple Silicon with CPython 3.13 produced
+the following results. Each timing is the median across 100 small
+profiles from ten families, with one run per profile. All five paths
+passed the relative volume tolerance of 1e-8 with no cells below a
+mean ratio of 0.1.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Volume generation</p></th>
+<th class="head"><p>Median time (ms)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Scientific-Mesh sweep</p></td>
+<td><p>0.049</p></td>
+</tr>
+<tr class="row-odd"><td><p>Scientific-Mesh facet recovery</p></td>
+<td><p>3.839</p></td>
+</tr>
+<tr class="row-even"><td><p>Gmsh 4.15.2</p></td>
+<td><p>0.886</p></td>
+</tr>
+<tr class="row-odd"><td><p>TetGen Python binding 0.8.4</p></td>
+<td><p>0.155</p></td>
+</tr>
+<tr class="row-even"><td><p>Netgen 6.2.2608</p></td>
+<td><p>3.610</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The sweep benefits from a known axis and a prepared triangulation.
+Facet recovery took longer than all three comparison generators on
+these inputs. Repeat measurements on your own model before choosing
+a generation strategy.</p>
+<p>For the 20 STEP stacks, finer sampling of circular edges reduced the
+worst relative volume error from 0.2853% to 0.0685%. The total cell
+count rose from 1,689,480 to 3,213,768. The current script requires
+relative volume error below 0.1%, the expected number of shared
+interface triangles, valid topology, positive cells and fewer than
+0.01% of cells below a mean ratio of 0.1. Volume agreement alone
+cannot establish local boundary accuracy or field convergence.</p>
+</section>
+</section>
 </section>
 
 
@@ -549,6 +657,11 @@ ratios. Supply labels per interval and triangle for thin coatings.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#checking-imported-connectivity">Checking imported connectivity</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#layered-solids">Layered solids</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#geometry-edits">Geometry edits</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unstructured-sections">Unstructured sections</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#acceptance-studies">Acceptance studies</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#interpreting-the-measurements">Interpreting the measurements</a></li>
+</ul>
+</li>
 </ul>
   </nav></div>
 
