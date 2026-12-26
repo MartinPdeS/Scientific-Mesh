@@ -20,9 +20,10 @@ with the analytical result and halve the spacing to assess convergence.
        print(intervals, abs(volume / (4 * np.pi * radius**3 / 3) - 1))
 
 For a point cloud, ``delaunay(points=xyz)`` fills the convex hull.
-It scans all cells per insertion and suits small clouds. Holes, material
-boundaries and prescribed facets require a different representation.
-Use ``generate`` with named solids for material interfaces.
+Use ``triangulate`` for planar constraints and ``fill_planar`` for graded
+interior sizing. Use ``tetrahedralize`` for prescribed triangular surfaces
+and seed-based material regions. Recovery is bounded and may fail.
+Use ``generate`` with named solids for implicit material interfaces.
 
 Resolving a 200 nm electrode clearance
 --------------------------------------
@@ -86,3 +87,111 @@ Geometry edits
 --------------
 
 Use remesh_edit for local linear changes and jacobian_bounds to certify curved tetrahedra. repair_curvature limits midpoint motion in metres.
+
+Unstructured sections
+---------------------
+
+The segment indices below isolate a square channel. The seed retains
+the surrounding material. To fill both regions, add a second named
+seed inside the channel.
+
+.. code-block:: python
+
+   import numpy as np
+   from scientific_mesh import fill_planar, TetrahedralMesh
+
+   xy = np.array([[0,0],[1,0],[1,1],[0,1],[.3,.3],[.7,.3],[.7,.7],[.3,.7]]) * 1e-3
+   loop = [[4,5],[5,6],[6,7],[7,4]]
+   points, triangles, labels = fill_planar(
+       points=xy, segments=loop, spacing=90e-6,
+       regions={"wall": [0.1e-3,0.2e-3]},
+   )
+   mesh = TetrahedralMesh.extrude(
+       points=points, triangles=triangles, labels=labels,
+       names=("wall",), heights=np.linspace(0, 0.5e-3, 7),
+   )
+   print(mesh.audit()["volume_m3"])  # 4.2e-10
+
+Supply straight noncrossing segments, split at every junction. For
+unstructured volumes pass a closed triangular surface, interior sizing
+points and one seed per connected material to ``tetrahedralize``. The
+mesher attempts to recover missing faces by shared edge insertion,
+then retries poor cavities with extra interior points. Both steps have
+finite budgets. Exact predicate fallbacks apply to Delaunay decisions.
+Seed location, midpoint coordinates and quality use floating point.
+Check topology, component volume and minimum ratio before solving.
+
+For a linear mesh with M elements, ``adapt`` takes an (M,3,3) positive
+definite metric in inverse square metres. Use eigenvectors for the
+desired directions and inverse squared target lengths as eigenvalues.
+Each round splits overlong edges across their whole star. Children
+inherit the original tensor. Recompute the field between solves.
+``coarsen`` can remove a four-cell interior star in a single material.
+``wall_layers`` sweeps a consistently wound surface along averaged normals.
+It rejects local foldover. Check distant surface collisions separately.
+
+Acceptance studies
+------------------
+
+Run these commands from the Scientific-Mesh checkout. External mesher
+bindings are optional and used only by the selected comparison.
+The STEP study uses the ten synthetic files from a sibling
+OptiFEM-Benchmarks checkout and writes ten additional assemblies in
+a temporary directory. Gmsh imports STEP and samples edges. Scientific-Mesh
+triangulates the shared profile and generates the volume.
+
+.. code-block:: console
+
+   python tools/compare_meshers.py native --output native.csv
+   python tools/compare_meshers.py recovery --output recovery.csv
+   python tools/compare_meshers.py tetgen --output tetgen.csv
+   python tools/compare_meshers.py gmsh --output gmsh.csv
+   python tools/compare_meshers.py netgen --output netgen.csv
+   python tools/assembly_studies.py --output assembly.csv
+
+Each backend sees ten profile families at ten aspect ratios.
+The native sweep uses the common end triangulation. Recovery starts
+from the surface triangles. The other generators have different
+policies for adding nodes. Times exclude initial profile construction
+and final audits. Peak RSS includes previous cases and imports.
+These results do not predict performance on arbitrary assemblies.
+In the OptiFEM checkout run ``python validation/mesh_physics.py``
+for ten analytical studies at three resolutions.
+
+Interpreting the measurements
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A local development run on Apple Silicon with CPython 3.13 produced
+the following results. Each timing is the median across 100 small
+profiles from ten families, with one run per profile. All five paths
+passed the relative volume tolerance of 1e-8 with no cells below a
+mean ratio of 0.1.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Volume generation
+     - Median time (ms)
+   * - Scientific-Mesh sweep
+     - 0.049
+   * - Scientific-Mesh facet recovery
+     - 3.839
+   * - Gmsh 4.15.2
+     - 0.886
+   * - TetGen Python binding 0.8.4
+     - 0.155
+   * - Netgen 6.2.2608
+     - 3.610
+
+The sweep benefits from a known axis and a prepared triangulation.
+Facet recovery took longer than all three comparison generators on
+these inputs. Repeat measurements on your own model before choosing
+a generation strategy.
+
+For the 20 STEP stacks, finer sampling of circular edges reduced the
+worst relative volume error from 0.2853% to 0.0685%. The total cell
+count rose from 1,689,480 to 3,213,768. The current script requires
+relative volume error below 0.1%, the expected number of shared
+interface triangles, valid topology, positive cells and fewer than
+0.01% of cells below a mean ratio of 0.1. Volume agreement alone
+cannot establish local boundary accuracy or field convergence.

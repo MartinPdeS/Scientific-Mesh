@@ -214,8 +214,10 @@ struct Grid {
 };
 
 #include "delaunay.hpp"
+#include "planar.hpp"
 
 PYBIND11_MODULE(_native, m) {
+    bind_planar(m);
     m.def("delaunay",
           [](const std::vector<Point> &points, Tet seed, size_t budget, const py::function &exact) {
               if (points.size() < 4 || points.size() > 1000000 || !budget || budget > 100000000)
@@ -237,7 +239,7 @@ PYBIND11_MODULE(_native, m) {
             grid.fit(solids[i], int(i));
         if (passes) {
             py::gil_scoped_release release;
-            smooth(grid.points, grid.cells, grid.labels, passes);
+            smooth(grid.points, grid.cells, grid.labels, passes, workers);
         }
         return grid.finish(int(solids.size()));
     });

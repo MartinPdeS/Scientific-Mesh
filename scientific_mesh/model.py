@@ -1,6 +1,6 @@
 """SI tetrahedra with compact connectivity and region labels."""
 
-from itertools import combinations_with_replacement, permutations
+from itertools import combinations, combinations_with_replacement, permutations
 import numpy as np
 
 
@@ -257,7 +257,7 @@ class TetrahedralMesh:
         cumulative = np.cumsum(weights[order])
         return order[: np.searchsorted(cumulative, fraction * cumulative[-1]) + 1] if cumulative[-1] else order[:0]
 
-    def refine(self, *, marked, lengths=None, max_cells=None):
+    def refine(self, *, marked, lengths=None, metric=None, max_cells=None):
         """Bisect chosen edges across their full incident stars.
 
         Parameters
@@ -267,6 +267,9 @@ class TetrahedralMesh:
         lengths : array_like, optional
             Three positive target lengths in metres along x, y and z.
             The longest edge in this scaled metric is selected per marker.
+        metric : array_like, optional
+            A positive definite symmetric tensor (3,3) or one per marked
+            cell in input order, in inverse square metres. Excludes lengths.
         max_cells : int, optional
             Abort before creating more cells than this limit.
 
@@ -291,7 +294,17 @@ class TetrahedralMesh:
         local = np.array([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])
         candidates = np.sort(self.cells[np.unique(markers.astype(np.int64))][:, local], axis=2)
         delta = (self.points[candidates[:, :, 0]] - self.points[candidates[:, :, 1]]) / scale
-        longest = np.argmax(np.einsum("ijk,ijk->ij", delta, delta), axis=1)
+        if metric is None:
+            scores = np.einsum("ijk,ijk->ij", delta, delta)
+        else:
+            tensors = np.asarray(metric)
+            if lengths is not None or len(markers) != len(candidates) or tensors.dtype.kind not in "iuf" or tensors.shape not in ((3, 3), (len(markers), 3, 3)):
+                raise ValueError("Use distinct marked cells and one metric per marker or a common tensor.")
+            tensors = np.broadcast_to(tensors, (len(markers), 3, 3))[np.argsort(markers)]
+            if not np.isfinite(tensors).all() or not np.allclose(tensors, tensors.transpose(0, 2, 1), rtol=1e-12, atol=0) or np.any(np.linalg.eigvalsh(tensors) <= 0):
+                raise ValueError("Expected symmetric positive definite metrics.")
+            scores = np.einsum("nei,nij,nej->ne", delta, tensors, delta)
+        longest = np.argmax(scores, axis=1)
         endpoints = np.unique(candidates[np.arange(len(longest)), longest], axis=0)
         cells = self.cells.copy()
         parent = np.arange(len(cells))
@@ -323,6 +336,134 @@ class TetrahedralMesh:
             parent = np.concatenate((parent, parent[rows]))
         mesh = type(self)(points=np.vstack((self.points, midpoints)), cells=cells, labels=self.labels[parent], names=self.names)
         return mesh, parent, endpoints
+
+    def adapt(self, *, metric, max_cells, rounds=4):
+        """Refine edges longer than one in a piecewise constant sizing field.
+
+        Parameters
+        ----------
+        metric : array_like, shape (M,3,3)
+            Symmetric positive definite element tensors in inverse square metres.
+        max_cells : int
+            Hard tetrahedron budget including conformity splits.
+        rounds : int
+            Maximum bisection rounds. Recheck sizes after the last round.
+
+        Returns
+        -------
+        mesh, parent : TetrahedralMesh, ndarray
+            Mesh and original parent index per tetrahedron. Children inherit
+            the parent tensor. Existing short edges are retained.
+        """
+        tensors = np.asarray(metric)
+        if type(rounds) is not int or not 1 <= rounds <= 32 or self.cells.shape[1] != 4 or type(max_cells) is not int or max_cells < len(self.cells):
+            raise ValueError("Check linear connectivity, budget and round count.")
+        if tensors.shape != (len(self.cells), 3, 3) or tensors.dtype.kind not in "iuf" or not np.isfinite(tensors).all() or not np.allclose(tensors, tensors.transpose(0, 2, 1), atol=0, rtol=1e-12) or np.any(np.linalg.eigvalsh(tensors) <= 0):
+            raise ValueError("Expected one positive definite symmetric metric per cell.")
+        current = self
+        parent = np.arange(len(self.cells))
+        for _ in range(rounds):
+            oversized = np.zeros(len(parent), dtype=bool)
+            for i in range(4):
+                for j in range(i):
+                    delta = current.points[current.cells[:, i]] - current.points[current.cells[:, j]]
+                    oversized |= np.einsum("ni,nij,nj->n", delta, tensors[parent], delta) > 1 + 1e-12
+            if not oversized.any():
+                break
+            current, previous, _ = current.refine(marked=np.flatnonzero(oversized), metric=tensors[parent[oversized]], max_cells=max_cells)
+            parent = parent[previous]
+        return current, parent
+
+    def coarsen(self, *, nodes):
+        """Remove independent interior vertices with four tetrahedral neighbors.
+
+        Parameters
+        ----------
+        nodes : integer array_like
+            Node indices. Boundary, mixed-material, overlapping or non-convex
+            stars are skipped.
+
+        Returns
+        -------
+        mesh, retained : TetrahedralMesh, ndarray
+            Compact mesh and its input node indices. This is the inverse
+            of an interior one-to-four insertion, not general decimation.
+        """
+        selected = np.asarray(nodes)
+        if self.cells.shape[1] != 4 or selected.ndim != 1 or selected.dtype.kind not in "iu" or np.any(selected >= len(self.points)) or np.any(selected < 0):
+            raise ValueError("Provide valid linear mesh nodes.")
+        stars = {int(i): [] for i in selected}
+        for index, cell in enumerate(self.cells):
+            for node in cell:
+                if node in stars:
+                    stars[node].append(index)
+        keep = np.ones(len(self.cells), bool)
+        cells = self.cells.copy()
+        for node, rows in stars.items():
+            if len(rows) != 4 or not keep[rows].all() or len(set(self.labels[rows])) != 1 or not np.array_equal(cells[rows], self.cells[rows]):
+                continue
+            faces = {tuple(sorted(v for v in cell if v != node)) for cell in cells[rows]}
+            corners = sorted(set(cells[rows].ravel()) - {node})
+            if len(corners) != 4 or faces != set(combinations(corners, 3)):
+                continue
+            vectors = self.points[corners[1:]] - self.points[corners[0]]
+            weights = np.linalg.solve(vectors.T, self.points[node] - self.points[corners[0]])
+            if weights.min() <= 0 or weights.sum() >= 1:
+                continue
+            if np.linalg.det(vectors) < 0:
+                corners[0], corners[1] = corners[1], corners[0]
+            cells[rows[0]] = corners
+            keep[rows[1:]] = False
+        retained, inverse = np.unique(cells[keep], return_inverse=True)
+        return type(self)(points=self.points[retained], cells=inverse.reshape(-1, 4), labels=self.labels[keep], names=self.names), retained
+
+    @classmethod
+    def wall_layers(cls, *, points, triangles, offsets, labels=None, names=("background",)):
+        """Grow conforming layers along area-weighted normals of an oriented surface.
+
+        Parameters
+        ----------
+        points, triangles : array_like
+            Surface coordinates (N,3) in metres and oriented triangle IDs (M,3).
+        offsets : array_like
+            Increasing cumulative distances in metres, starting at zero.
+        labels, names : optional
+            Material index per triangle and corresponding names.
+
+        Returns
+        -------
+        TetrahedralMesh
+            Linear layer volume. Rejects local inversion. Check for remote
+            self-intersections before use on concave or nearby surfaces.
+        """
+        xyz, base, levels = map(np.asarray, (points, triangles, offsets))
+        if xyz.ndim != 2 or xyz.shape[1] != 3 or xyz.dtype.kind not in "iuf" or not np.isfinite(xyz).all() or base.ndim != 2 or base.shape[1] != 3 or base.dtype.kind not in "iu" or not len(base) or base.min() < 0 or base.max() >= len(xyz):
+            raise ValueError("Expected a finite oriented surface.")
+        if levels.ndim != 1 or len(levels) < 2 or levels.dtype.kind not in "iuf" or not np.isfinite(levels).all() or levels[0] != 0 or not np.all(np.diff(levels.astype(float)) > 0):
+            raise ValueError("Expected increasing offsets from zero.")
+        xyz = xyz.astype(float)
+        base = base.astype(np.int64)
+        vertices = xyz[base]
+        normal = np.cross(vertices[:, 1] - vertices[:, 0], vertices[:, 2] - vertices[:, 0])
+        directions = np.zeros_like(xyz)
+        for column in base.T:
+            np.add.at(directions, column, normal)
+        lengths = np.linalg.norm(directions, axis=1)
+        if np.any(lengths == 0):
+            raise ValueError("Ambiguous wall normals or unused vertices.")
+        count = len(xyz)
+        nodes = (xyz[None] + levels[:, None, None] * (directions / lengths[:, None])[None]).reshape(-1, 3)
+        a, b, c = np.sort(base, axis=1).T
+        pattern = np.stack([[a, b, c, c + count], [a, b, c + count, b + count], [a, a + count, b + count, c + count]]).transpose(2, 0, 1)
+        reverse = np.einsum("ij,ij->i", np.cross(xyz[b] - xyz[a], xyz[c] - xyz[a]), normal) < 0
+        pattern[reverse] = pattern[reverse][:, :, [1, 0, 2, 3]]
+        cells = (pattern[None] + np.arange(len(levels) - 1)[:, None, None, None] * count).reshape(-1, 4)
+        regions = None if labels is None else np.tile(np.repeat(labels, 3), len(levels) - 1)
+        mesh = cls(points=nodes, cells=cells, labels=regions, names=names)
+        report = mesh.audit()
+        if report["negative"] or report["degenerate"] or not mesh.topology()["valid"]:
+            raise ValueError("Wall layer inversion or inconsistent input winding.")
+        return mesh
 
     @classmethod
     def extrude(cls, *, points, triangles, heights, labels=None, names=("background",)):

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Add constrained planar triangulation, tetrahedral facet recovery and seed-based material selection.
+- Add assembly studies and a mesher comparison tool.
+
 ## [0.5.0] - 2026-12-26
 
 - Remesh local geometry edits, bound curved tetrahedron Jacobians and repair invalid curvature.

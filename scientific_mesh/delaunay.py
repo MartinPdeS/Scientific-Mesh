@@ -25,9 +25,9 @@ def delaunay(*, points, max_cells=2_000_000):
     -------
     TetrahedralMesh
         Positively oriented linear cells using input indices. Cospherical
-        ties retain existing tetrahedra. This incremental algorithm scans
-        all cells per insertion. Use for small clouds without holes or
-        prescribed facets. It cannot recover arbitrary CAD boundaries.
+        ties retain existing tetrahedra. The algorithm scans hull faces and
+        walks through neighboring cells to locate each insertion cavity.
+        Use tetrahedralize for explicit constraints.
     """
     data = np.asarray(points)
     if data.dtype.kind not in "iuf" or data.ndim != 2 or data.shape[1] != 3 or not 4 <= len(data) <= 1_000_000 or type(max_cells) is not int or not 1 <= max_cells <= 100_000_000:

@@ -29,9 +29,10 @@ sections:
            print(intervals, abs(volume / (4 * np.pi * radius**3 / 3) - 1))
 
     For a point cloud, ``delaunay(points=xyz)`` fills the convex hull.
-    It scans all cells per insertion and suits small clouds. Holes, material
-    boundaries and prescribed facets require a different representation.
-    Use ``generate`` with named solids for material interfaces.
+    Use ``triangulate`` for planar constraints and ``fill_planar`` for graded
+    interior sizing. Use ``tetrahedralize`` for prescribed triangular surfaces
+    and seed-based material regions. Recovery is bounded and may fail.
+    Use ``generate`` with named solids for implicit material interfaces.
 
     See ``examples/clearance.py`` for a 200 nm electrode gap using the native Scientific-CAD package.
 
